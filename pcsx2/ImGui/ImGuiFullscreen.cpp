@@ -8,6 +8,9 @@
 #include "ImGui/FullscreenUI.h"
 #include "ImGui/ImGuiAnimated.h"
 #include "ImGui/ImGuiFullscreen.h"
+#if defined(WINRT_XBOX)
+#include "ImGui/GvEmblem.h"
+#endif
 #include "ImGui/ImGuiManager.h"
 #include "Input/InputManager.h"
 
@@ -27,6 +30,7 @@
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
 
+#include <cstring>
 #include <plutovg.h>
 #include <plutosvg.h>
 
@@ -298,6 +302,11 @@ std::optional<RGBA8Image> ImGuiFullscreen::LoadTextureImage(const char* path)
 		data = FileSystem::ReadBinaryFile(path);
 	else
 		data = FileSystem::ReadBinaryFile(Path::Combine(EmuFolders::Resources, path).c_str());
+#if defined(WINRT_XBOX)
+	// Game Vault: the emblem is built in for packages installed before it was added (see GvEmblem.h)
+	if (!data.has_value() && std::strcmp(path, "fullscreenui/gamevault.png") == 0)
+		data = std::vector<u8>(s_gv_emblem_png, s_gv_emblem_png + sizeof(s_gv_emblem_png));
+#endif
 	if (data.has_value())
 	{
 		image = RGBA8Image();
