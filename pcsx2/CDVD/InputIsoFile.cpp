@@ -6,6 +6,9 @@
 #include "CDVD/CsoFileReader.h"
 #include "CDVD/FlatFileReader.h"
 #include "CDVD/GzippedFileReader.h"
+#if defined(WINRT_XBOX)
+#include "CDVD/GvNetFileReader.h"
+#endif
 #include "CDVD/IsoFileFormats.h"
 #include "Config.h"
 #include "Host.h"
@@ -39,6 +42,11 @@ static const char* nameFromType(int type)
 
 static std::unique_ptr<ThreadedFileReader> GetFileReader(const std::string& path)
 {
+#if defined(WINRT_XBOX)
+	// Game Vault: a disc image on a network share, read over the network (GvNetFileReader.h)
+	if (GvNetFileReader::IsNetPath(path))
+		return std::make_unique<GvNetFileReader>();
+#endif
 	const std::string_view extension = Path::GetExtension(path);
 
 	if (StringUtil::compareNoCase(extension, "chd"))

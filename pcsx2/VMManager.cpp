@@ -1426,6 +1426,9 @@ VMBootResult VMManager::Initialize(const VMBootParameters& boot_params, Error* e
 	if (boot_params.source_type.has_value())
 	{
 		if (boot_params.source_type.value() == CDVD_SourceType::Iso &&
+#if defined(WINRT_XBOX)
+			boot_params.filename.rfind("smb://", 0) != 0 && // Game Vault: read over the network (GvNetFileReader)
+#endif
 			!FileSystem::FileExists(boot_params.filename.c_str()))
 		{
 			Error::SetStringFmt(error,

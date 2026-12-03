@@ -87,7 +87,7 @@
     <Link>
       <GenerateWindowsMetadata>false</GenerateWindowsMetadata>
       <AdditionalLibraryDirectories>$(SolutionDir)pcsx2\$(Platform)\$(Configuration);$(DepsLibDir);$(WindowsSDK_LibraryPath_x64);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-      <AdditionalDependencies>setupapi.lib;comctl32.lib;ws2_32.lib;shlwapi.lib;winmm.lib;xaudio2.lib;rpcrt4.lib;xinputuap.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(SolutionDir)3rdparty/libsmb2-gv/smb2_static.lib;setupapi.lib;comctl32.lib;ws2_32.lib;shlwapi.lib;winmm.lib;xaudio2.lib;rpcrt4.lib;xinputuap.lib;windowsapp.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>

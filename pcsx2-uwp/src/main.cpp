@@ -8,6 +8,7 @@
 #include "GameVaultHost.h"
 
 #include "pcsx2/CDVD/CDVDcommon.h"
+#include "pcsx2/CDVD/GvNetFileReader.h"
 #include "pcsx2/ImGui/FullscreenUI.h"
 #include "pcsx2/ImGui/ImGuiManager.h"
 #include "pcsx2/Input/InputManager.h"
@@ -183,6 +184,11 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 						filePath << s;
 					}
 				}
+				else if (arg.Name() == winrt::hstring(L"netcred"))
+				{
+					// Game Vault: the one-time sign-in for a game on a network share (GvNetFileReader.h)
+					GvNetFileReader::SetCredFile(winrt::to_string(arg.Value()));
+				}
 				else if (arg.Name() == winrt::hstring(L"home"))
 				{
 					m_home = winrt::to_string(arg.Value());
@@ -225,6 +231,9 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 			// "disc:" instead of a file: play the disc in the console's own drive
 			if (gamePath.rfind("disc:", 0) == 0)
 				params.source_type = CDVD_SourceType::Disc;
+			// "smb://...": a disc image on a network share, never a file the console can see
+			else if (GvNetFileReader::IsNetPath(gamePath))
+				params.source_type = CDVD_SourceType::Iso;
 			params.filename = std::move(gamePath);
 			if (g_emu_thread)
 				BootGame(std::move(params));
