@@ -35,8 +35,11 @@ static std::vector<std::string> s_moved_to_home; // files moved from XBSX2's own
 static bool s_settings_were_fresh = false;
 
 static const char* const s_home_folders[][2] = {
-	{"Bios", "bios"}, {"MemoryCards", "memory cards"}, {"Savestates", "states"}};
-static const char* const s_own_folders[] = {"bios", "memcards", "sstates"};
+	{"Bios", "bios"}, {"MemoryCards", "memory cards"}, {"Savestates", "states"},
+	// PS2 cheats (.pnach, named by the game's CRC as PCSX2 does): a player copies them onto the drive from a PC or
+	// over Game Vault's FTP, then turns them on in the game's properties > Cheats (Discord: "cheats for PS2")
+	{"Cheats", "ps2 cheats"}};
+static const char* const s_own_folders[] = {"bios", "memcards", "sstates", "cheats"};
 
 static INISettingsInterface* BaseSettings()
 {
