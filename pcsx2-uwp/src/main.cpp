@@ -262,6 +262,54 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 	{
 	}
 
+	// Game Vault 12-07 (bizzle6791 10-28: one combo back to Game Vault in every emulator): Menu + LB + RB held for
+	// 2 seconds on any controller ends the game; the app then opens Game Vault (launchOnExit). Test hook: gv_leave.txt
+	// in LocalState, deleted, does the same.
+	void PollGameVaultLeave()
+	{
+		using namespace std::chrono;
+		static steady_clock::time_point since{}, poll{}, file_poll{};
+		static bool asked = false;
+		const auto now = steady_clock::now();
+		if (asked || now - poll < milliseconds(100))
+			return;
+		poll = now;
+		bool held = false;
+		try
+		{
+			using winrt::Windows::Gaming::Input::GamepadButtons;
+			const auto want = GamepadButtons::Menu | GamepadButtons::LeftShoulder | GamepadButtons::RightShoulder;
+			for (const auto& pad : winrt::Windows::Gaming::Input::Gamepad::Gamepads())
+			{
+				const auto b = pad.GetCurrentReading().Buttons;
+				held |= (b & want) == want && (b & GamepadButtons::View) != GamepadButtons::View;
+			}
+		}
+		catch (...)
+		{
+		}
+		bool leave = false;
+		if (!held)
+			since = {};
+		else if (since == steady_clock::time_point{})
+			since = now;
+		else if (now - since >= seconds(2))
+			leave = true;
+		if (now - file_poll >= seconds(1))
+		{
+			file_poll = now;
+			const std::wstring f = std::wstring(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + L"\\gv_leave.txt";
+			if (DeleteFileW(f.c_str()))
+				leave = true;
+		}
+		if (leave)
+		{
+			asked = true;
+			Console.WriteLn("Game Vault: Menu + LB + RB held, back to Game Vault");
+			Host::RequestExitApplication(false);
+		}
+	}
+
 	void Run()
 	{
 		if (m_initialized)
@@ -284,6 +332,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 			if (!cpu_running && !dialog_pending)
 				break;
 			UWPHost::ProcessUIEvents();
+			PollGameVaultLeave();
 		}
 		// Shutting down.
 		UWPHost::Shutdown();
