@@ -232,6 +232,35 @@ void GameVaultHost::UseSharper(bool on, int pct)
 	Console.WriteLn("Game Vault: Sharper picture (FSR) %s (AMD CAS, sharpen and resize), strength %d%%", on ? "on" : "off", pct);
 }
 
+void GameVaultHost::UseOnline(bool on)
+{
+	{
+		auto lock = Host::GetSettingsLock();
+		SettingsInterface* si = Host::Internal::GetBaseSettingsLayer();
+		const bool ours = si->GetBoolValue("GameVault", "OnlineOn", false);
+		if (!on && !ours)
+			return;
+		if (on)
+		{
+			// PS Rewired (psrewired.com), the fan-run PS2 online server; tested 12-09 with SOCOM II on a Series X
+			si->SetBoolValue("DEV9/Eth", "EthEnable", true);
+			si->SetStringValue("DEV9/Eth", "EthApi", "Sockets");
+			si->SetStringValue("DEV9/Eth", "EthDevice", "Auto");
+			si->SetBoolValue("DEV9/Eth", "InterceptDHCP", true);
+			si->SetBoolValue("DEV9/Eth", "AutoMask", true);
+			si->SetBoolValue("DEV9/Eth", "AutoGateway", true);
+			si->SetStringValue("DEV9/Eth", "ModeDNS1", "Manual");
+			si->SetStringValue("DEV9/Eth", "DNS1", "67.222.156.250");
+			si->SetStringValue("DEV9/Eth", "ModeDNS2", "Auto");
+		}
+		else
+			si->SetBoolValue("DEV9/Eth", "EthEnable", false);
+		si->SetBoolValue("GameVault", "OnlineOn", on);
+	}
+	Host::CommitBaseSettingChanges();
+	Console.WriteLn("Game Vault: Play Online %s (network adapter, PS Rewired DNS)", on ? "on" : "off");
+}
+
 void GameVaultHost::UseHome(const std::string& home, bool fps)
 {
 	INISettingsInterface* const base = BaseSettings();

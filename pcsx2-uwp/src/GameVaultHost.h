@@ -28,4 +28,8 @@ namespace GameVaultHost
 	/// With UseHome: Game Vault's "Sharper picture (FSR)" (fsr=1). PCSX2 has no FSR; AMD FidelityFX CAS in its
 	/// "sharpen and resize" mode is the same family (sharpens while scaling to the screen).
 	void UseSharper(bool on, int pct = 0);
+	/// ps2online=1 (Game Vault's Play Online for this PS2 game): the network adapter on (sockets, any network) with
+	/// PS Rewired's DNS handed to the game, so its own network setup can stay on Auto. Off again only when Game Vault
+	/// turned it on.
+	void UseOnline(bool on);
 } // namespace GameVaultHost

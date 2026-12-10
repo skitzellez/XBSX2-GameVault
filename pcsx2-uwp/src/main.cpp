@@ -13,6 +13,8 @@
 #include "pcsx2/ImGui/ImGuiManager.h"
 #include "pcsx2/Input/InputManager.h"
 #include "pcsx2/MTGS.h"
+#include "pcsx2/SIO/Pad/Pad.h"
+#include "pcsx2/SIO/Pad/PadDualshock2.h"
 #include "pcsx2/VMManager.h"
 
 #include <windows.h>
@@ -99,6 +101,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 	bool m_fps = false;
 	bool m_fsr = false; // fsr=1: Game Vault's Sharper picture (GameVaultHost::UseSharper)
 	int m_fsrPct = 0; // fsrs=<percent>: Game Vault's FSR strength
+	bool m_online = false; // ps2online=1: Game Vault's Play Online (GameVaultHost::UseOnline)
 
 	IFrameworkView CreateView()
 	{
@@ -201,6 +204,10 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 				{
 					m_fsr = arg.Value() == L"1";
 				}
+				else if (arg.Name() == winrt::hstring(L"ps2online"))
+				{
+					m_online = arg.Value() == L"1";
+				}
 				else if (arg.Name() == winrt::hstring(L"fsrs"))
 				{
 					m_fsrPct = _wtoi(arg.Value().c_str());
@@ -245,11 +252,12 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 	// Game Vault's folders are set on the CPU thread before the game starts; a game already running is left alone
 	void BootGame(VMBootParameters params)
 	{
-		Host::RunOnCPUThread([params = std::move(params), home = m_home, fps = m_fps, fsr = m_fsr, fsrPct = m_fsrPct]() mutable {
+		Host::RunOnCPUThread([params = std::move(params), home = m_home, fps = m_fps, fsr = m_fsr, fsrPct = m_fsrPct, online = m_online]() mutable {
 			if (VMManager::HasValidVM())
 				return;
 			GameVaultHost::UseHome(home, fps);
 			GameVaultHost::UseSharper(fsr, fsrPct);
+			GameVaultHost::UseOnline(online);
 			g_emu_thread->startVM(std::move(params));
 		});
 	}
@@ -260,6 +268,72 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 
 	void Uninitialize()
 	{
+	}
+
+	// Game Vault test hook (like Xenia's): gv_press.txt in LocalState, read once and deleted, presses player 1's
+	// buttons so console tests can walk game menus without a controller. Steps split by '-': a button name
+	// (cross circle square triangle start select up down left right l1 l2 r1 r2 l3 r3, a/b/x/y = cross/circle/
+	// square/triangle), "<button>=<ms>" holds it, a plain number waits that many ms.
+	static void RunGameVaultPresses()
+	{
+		const std::wstring f = std::wstring(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + L"\\gv_press.txt";
+		std::FILE* fp = _wfopen(f.c_str(), L"rb");
+		if (!fp)
+			return;
+		std::string text;
+		char buf[512];
+		size_t n;
+		while ((n = std::fread(buf, 1, sizeof(buf), fp)) > 0)
+			text.append(buf, n);
+		std::fclose(fp);
+		DeleteFileW(f.c_str());
+		Console.WriteLn("Game Vault: test presses: %s", text.c_str());
+		std::thread([text]() {
+			static const std::pair<const char*, u32> names[] = {
+				{"up", PadDualshock2::PAD_UP}, {"right", PadDualshock2::PAD_RIGHT}, {"down", PadDualshock2::PAD_DOWN},
+				{"left", PadDualshock2::PAD_LEFT}, {"triangle", PadDualshock2::PAD_TRIANGLE}, {"y", PadDualshock2::PAD_TRIANGLE},
+				{"circle", PadDualshock2::PAD_CIRCLE}, {"b", PadDualshock2::PAD_CIRCLE}, {"cross", PadDualshock2::PAD_CROSS},
+				{"a", PadDualshock2::PAD_CROSS}, {"square", PadDualshock2::PAD_SQUARE}, {"x", PadDualshock2::PAD_SQUARE},
+				{"select", PadDualshock2::PAD_SELECT}, {"start", PadDualshock2::PAD_START}, {"l1", PadDualshock2::PAD_L1},
+				{"l2", PadDualshock2::PAD_L2}, {"r1", PadDualshock2::PAD_R1}, {"r2", PadDualshock2::PAD_R2},
+				{"l3", PadDualshock2::PAD_L3}, {"r3", PadDualshock2::PAD_R3}};
+			size_t pos = 0;
+			while (pos <= text.size())
+			{
+				size_t end = text.find('-', pos);
+				if (end == std::string::npos)
+					end = text.size();
+				std::string step = text.substr(pos, end - pos);
+				pos = end + 1;
+				while (!step.empty() && std::isspace(static_cast<unsigned char>(step.back())))
+					step.pop_back();
+				if (step.empty())
+					continue;
+				if (std::isdigit(static_cast<unsigned char>(step[0])))
+				{
+					std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(step.c_str())));
+					continue;
+				}
+				int hold = 150;
+				const size_t eq = step.find('=');
+				if (eq != std::string::npos)
+				{
+					hold = std::atoi(step.c_str() + eq + 1);
+					step.resize(eq);
+				}
+				for (const auto& [name, bind] : names)
+				{
+					if (step == name)
+					{
+						Pad::SetControllerState(0, bind, 1.0f);
+						std::this_thread::sleep_for(std::chrono::milliseconds(hold));
+						Pad::SetControllerState(0, bind, 0.0f);
+						std::this_thread::sleep_for(std::chrono::milliseconds(150));
+						break;
+					}
+				}
+			}
+		}).detach();
 	}
 
 	// Game Vault 12-07 (bizzle6791 10-28: one combo back to Game Vault in every emulator): Menu + LB + RB held for
@@ -301,6 +375,7 @@ struct App : implements<App, IFrameworkViewSource, IFrameworkView>
 			const std::wstring f = std::wstring(Windows::Storage::ApplicationData::Current().LocalFolder().Path()) + L"\\gv_leave.txt";
 			if (DeleteFileW(f.c_str()))
 				leave = true;
+			RunGameVaultPresses();
 		}
 		if (leave)
 		{
