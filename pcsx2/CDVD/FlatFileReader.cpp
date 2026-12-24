@@ -5,6 +5,12 @@
 
 #include "common/Assertions.h"
 #include "common/Console.h"
+#ifdef _WIN32
+#include "common/RedtapeWindows.h"
+#include <fileapifromapp.h>
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include "common/FileSystem.h"
 #include "common/Error.h"
 
@@ -23,7 +29,38 @@ FlatFileReader::~FlatFileReader()
 bool FlatFileReader::Open2(std::string filename, Error* error)
 {
 	m_filename = std::move(filename);
-	if (!(m_file = FileSystem::OpenCFile(m_filename.c_str(), "rb", error)))
+	m_file = FileSystem::OpenCFile(m_filename.c_str(), "rb", error);
+#ifdef _WIN32
+	// Game Vault: right after a start the Xbox can refuse a game's file for a moment (the drive is waking up, or
+	// Game Vault still has it open; the same game started fine 10 seconds later). Ask again for up to 6 seconds,
+	// letting others have the file open too.
+	if (!m_file && errno == EACCES)
+	{
+		const DWORD first = GetLastError();
+		int tries = 0;
+		for (; !m_file && tries < 24; tries++)
+		{
+			Sleep(250);
+			m_file = FileSystem::OpenSharedCFile(m_filename.c_str(), "rb", FileSystem::FileShareMode::DenyNone, error);
+			if (m_file)
+				break;
+			// the way the Xbox gives apps files on USB drives
+			const std::wstring wname = FileSystem::GetWin32Path(m_filename);
+			const HANDLE h = CreateFile2FromAppW(wname.c_str(), GENERIC_READ,
+				FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, nullptr);
+			if (h == INVALID_HANDLE_VALUE)
+				continue;
+			const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDONLY | _O_BINARY);
+			if (fd < 0)
+				CloseHandle(h);
+			else if (!(m_file = _fdopen(fd, "rb")))
+				_close(fd);
+		}
+		Console.WriteLn("Game Vault: the game's file was refused at first (Windows error %u), %s after %d ms", first,
+			m_file ? "opened" : "still refused", tries * 250);
+	}
+#endif
+	if (!m_file)
 		return false;
 
 	const s64 filesize = FileSystem::FSize64(m_file);
