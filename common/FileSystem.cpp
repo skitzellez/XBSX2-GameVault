@@ -33,6 +33,8 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Storage.h>
 #endif
+#include <fcntl.h>
+#include <fileapifromapp.h>
 #include <io.h>
 #include <malloc.h>
 #include <pathcch.h>
@@ -994,6 +996,51 @@ std::string Path::CreateFileURL(std::string_view path)
 	return ret;
 }
 
+#ifdef _WIN32
+// Game Vault: on some USB drives (and right after a start) the Xbox refuses a plain open (errno 13) of a file it gives
+// out through its own call for apps in the same second. Same file, same mode, asked for that way.
+static std::FILE* OpenRefusedFile(const std::wstring& name, const char* mode)
+{
+	const bool plus = std::strchr(mode, '+') != nullptr;
+	const bool text = std::strchr(mode, 'b') == nullptr;
+	DWORD access, disposition;
+	int flags = text ? _O_TEXT : _O_BINARY;
+	if (mode[0] == 'r')
+	{
+		access = GENERIC_READ | (plus ? GENERIC_WRITE : 0);
+		disposition = OPEN_EXISTING;
+		flags |= plus ? _O_RDWR : _O_RDONLY;
+	}
+	else if (mode[0] == 'w')
+	{
+		access = GENERIC_WRITE | (plus ? GENERIC_READ : 0);
+		disposition = CREATE_ALWAYS;
+		flags |= plus ? _O_RDWR : _O_WRONLY;
+	}
+	else
+	{
+		return nullptr;
+	}
+	for (const DWORD share : {static_cast<DWORD>(FILE_SHARE_READ), static_cast<DWORD>(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)})
+	{
+		const HANDLE h = CreateFile2FromAppW(name.c_str(), access, share, disposition, nullptr);
+		if (h == INVALID_HANDLE_VALUE)
+			continue;
+		const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), flags);
+		if (fd < 0)
+		{
+			CloseHandle(h);
+			return nullptr;
+		}
+		std::FILE* fp = _fdopen(fd, mode);
+		if (!fp)
+			_close(fd);
+		return fp;
+	}
+	return nullptr;
+}
+#endif
+
 std::FILE* FileSystem::OpenCFile(const char* filename, const char* mode, Error* error)
 {
 #ifdef _WIN32
@@ -1005,6 +1052,9 @@ std::FILE* FileSystem::OpenCFile(const char* filename, const char* mode, Error* 
 		const errno_t err = _wfopen_s(&fp, wfilename.c_str(), wmode.c_str());
 		if (err != 0)
 		{
+			if (err == EACCES && (fp = OpenRefusedFile(wfilename, mode)))
+				return fp;
+			_set_errno(err);
 			Error::SetErrno(error, err);
 			return nullptr;
 		}

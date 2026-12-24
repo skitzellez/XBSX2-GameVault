@@ -46,8 +46,11 @@ bool FlatFileReader::Open2(std::string filename, Error* error)
 				break;
 			// the way the Xbox gives apps files on USB drives
 			const std::wstring wname = FileSystem::GetWin32Path(m_filename);
-			const HANDLE h = CreateFile2FromAppW(wname.c_str(), GENERIC_READ,
-				FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, nullptr);
+			// (some USB drives: only when others may just read it)
+			HANDLE h = CreateFile2FromAppW(wname.c_str(), GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, nullptr);
+			if (h == INVALID_HANDLE_VALUE)
+				h = CreateFile2FromAppW(wname.c_str(), GENERIC_READ,
+					FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, OPEN_EXISTING, nullptr);
 			if (h == INVALID_HANDLE_VALUE)
 				continue;
 			const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDONLY | _O_BINARY);
